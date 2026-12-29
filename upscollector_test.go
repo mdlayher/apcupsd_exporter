@@ -2,6 +2,7 @@ package apcupsdexporter
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,15 @@ func TestUPSCollector(t *testing.T) {
 			desc: "empty",
 			ss: &testStatusSource{
 				s: &apcupsd.Status{},
+			},
+		},
+		{
+			desc: "zero line voltage on battery",
+			ss: &testStatusSource{
+				s: &apcupsd.Status{UPSName: "bar", Status: "ONBATT"},
+			},
+			matches: []*regexp.Regexp{
+				regexp.MustCompile(`apcupsd_line_volts{ups="bar"} 0`),
 			},
 		},
 		{
@@ -92,4 +102,17 @@ type testStatusSource struct {
 
 func (ss *testStatusSource) Status() (*apcupsd.Status, error) {
 	return ss.s, nil
+}
+
+func TestUPSCollectorCommunicationLost(t *testing.T) {
+	ss := &testStatusSource{s: &apcupsd.Status{UPSName: "bar", Status: "COMMLOST"}}
+	out := testCollector(t, NewUPSCollector(ss))
+	if !strings.Contains(string(out), `status="COMMLOST",ups="bar"} 1`) {
+		t.Fatalf("missing communication status: %s", out)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(line, "apcupsd_") && !strings.HasPrefix(line, "apcupsd_info{") {
+			t.Errorf("unexpected measurement during communication loss: %s", line)
+		}
+	}
 }

@@ -224,6 +224,11 @@ func (c *UPSCollector) Collect(ch chan<- prometheus.Metric) {
 		s.UPSName, s.Hostname, s.Model, s.Status,
 	)
 
+	// During communication loss the missing measurements look like zeroes.
+	if s.Status == "COMMLOST" {
+		return
+	}
+
 	ch <- prometheus.MustNewConstMetric(
 		c.UPSLoadPercent,
 		prometheus.GaugeValue,
